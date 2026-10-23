@@ -110,7 +110,7 @@ local function join_continuations(lines)
     local is_blank = trimmed == ""
     local is_comment = trimmed:sub(1, 1) == "#"
     local is_redirect = trimmed:sub(1, 2) == ">>"
-    local is_capture = trimmed:match("^@[%w_][%w_.%-]* *<%-") ~= nil
+    local is_capture = trimmed:match("^@[%w_][%w_.%-]* *<%-") ~= nil or trimmed:match("^@[%w_][%w_.%-]* *=") ~= nil
 
     if open_quote ~= nil then
       current = current .. " " .. stripped
@@ -235,6 +235,7 @@ function M.extract_all(lines)
     end
   end
   local cmd_end_rows = {}
+  local cmd_start_rows = {}
   local in_command = false
   local cmd_idx = 0
   local open_quote = nil
@@ -245,7 +246,7 @@ function M.extract_all(lines)
     local is_blank = trimmed == ""
     local is_comment = trimmed:sub(1, 1) == "#"
     local is_redirect = trimmed:sub(1, 2) == ">>"
-    local is_capture = trimmed:match("^@[%w_][%w_.%-]* *<%-") ~= nil
+    local is_capture = trimmed:match("^@[%w_][%w_.%-]* *<%-") ~= nil or trimmed:match("^@[%w_][%w_.%-]* *=") ~= nil
     if open_quote ~= nil then
       local cont, q_after = is_continuation_line(stripped, open_quote)
       if cont then
@@ -276,6 +277,7 @@ function M.extract_all(lines)
         open_quote = nil
       end
       cmd_idx = cmd_idx + 1
+      cmd_start_rows[cmd_idx] = i
       in_command = true
       local cont, q_after = is_continuation_line(stripped, nil)
       if cont then
@@ -290,6 +292,7 @@ function M.extract_all(lines)
   end
 
   for idx, entry in ipairs(cmds) do
+    entry.start_row = cmd_start_rows[idx]
     local end_row = cmd_end_rows[idx]
     if end_row then
       local output_file, jq_filter = find_redirect_after(lines, end_row + 1)
@@ -330,7 +333,7 @@ function M.find_at_cursor(lines, cursor_row)
     local is_blank = trimmed == ""
     local is_comment = trimmed:sub(1, 1) == "#"
     local is_redirect = trimmed:sub(1, 2) == ">>"
-    local is_capture = trimmed:match("^@[%w_][%w_.%-]* *<%-") ~= nil
+    local is_capture = trimmed:match("^@[%w_][%w_.%-]* *<%-") ~= nil or trimmed:match("^@[%w_][%w_.%-]* *=") ~= nil
 
     if open_quote ~= nil then
       table.insert(current_raw, stripped)

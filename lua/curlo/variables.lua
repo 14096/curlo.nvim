@@ -2,6 +2,8 @@ local capture = require("curlo.capture")
 
 local M = {}
 
+math.randomseed(vim.uv.hrtime() % 2147483647)
+
 ---@return string UUID v4
 local function generate_uuid()
   local random = math.random

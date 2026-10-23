@@ -11,6 +11,7 @@
 ---@field result_win_width number Width of the vsplit result window (columns). Default: 80
 ---@field result_win_height number Height of the split result window (rows). Default: 20
 ---@field float CurloFloatConfig Floating window settings (used when display == "float").
+---@field max_time number Default --max-time in seconds (0 disables). Default: 30
 ---@field show_headers boolean Prepend response headers to the result buffer. Default: false
 ---@field format_json boolean Auto-format JSON responses. Default: true
 ---@field format_xml boolean Auto-format XML responses. Default: true
@@ -26,6 +27,7 @@ local defaults = {
     border = "rounded",
     title = " curlo ",
   },
+  max_time = 30,
   show_headers = false,
   format_json = true,
   format_xml = true,

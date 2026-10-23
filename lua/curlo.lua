@@ -13,7 +13,8 @@ local M = {}
 ---@param captures CurloCapture[]  directives to apply after the response
 ---@param output_file string|nil   optional file path to write the response
 ---@param jq_filter string|nil     optional jq filter to apply to the response body
-local function resolve_and_run(argv, lines, captures, output_file, jq_filter)
+---@param on_complete fun(ok:boolean)|nil
+local function resolve_and_run(argv, lines, captures, output_file, jq_filter, on_complete)
   local file_vars = variables.extract_definitions(lines)
   local curl_path = vim.api.nvim_buf_get_name(vim.api.nvim_get_current_buf())
   local env_vars = variables.load_env_file(curl_path)
@@ -25,7 +26,7 @@ local function resolve_and_run(argv, lines, captures, output_file, jq_filter)
     vim.notify("[curlo] Unresolved variables: " .. table.concat(unresolved, ", "), vim.log.levels.WARN)
   end
 
-  runner.run(resolved, config.values, captures, output_file, jq_filter)
+  runner.run(resolved, config.values, captures, output_file, jq_filter, on_complete)
 end
 
 function M.run_curl_at_cursor()
@@ -51,25 +52,30 @@ function M.run_all()
     vim.notify("[curlo] No curl commands found in buffer", vim.log.levels.WARN)
     return
   end
-  local cmd_rows = {}
-  local cmd_idx = 1
-  local in_cmd = false
-  for i, line in ipairs(lines) do
-    local trimmed = line:gsub("^%s+", ""):gsub("%s+$", "")
-    if trimmed == "" or trimmed:sub(1, 1) == "#" then
-      in_cmd = false
-    else
-      if not in_cmd then
-        cmd_rows[cmd_idx] = i
-        cmd_idx = cmd_idx + 1
-        in_cmd = true
-      end
+  local idx = 0
+  local function next_cmd()
+    idx = idx + 1
+    local cmd = cmds[idx]
+    if not cmd then
+      return
     end
+    local caps = capture.find_captures_at_cursor(lines, cmd.start_row or 1)
+    resolve_and_run(cmd.argv, lines, caps, cmd.output_file, cmd.jq_filter, function(ok)
+      if ok then
+        next_cmd()
+      else
+        vim.notify("[curlo] Run all stopped: request failed", vim.log.levels.WARN)
+      end
+    end)
   end
-  for i, cmd in ipairs(cmds) do
-    local row = cmd_rows[i] or 1
-    local caps = capture.find_captures_at_cursor(lines, row)
-    resolve_and_run(cmd.argv, lines, caps, cmd.output_file, cmd.jq_filter)
+  next_cmd()
+end
+
+function M.cancel()
+  if runner.cancel() then
+    vim.notify("[curlo] Request cancelled", vim.log.levels.INFO)
+  else
+    vim.notify("[curlo] No request in flight", vim.log.levels.INFO)
   end
 end
 
@@ -131,6 +137,7 @@ function M.setup(user_config)
     M.open_history,
     { desc = "Browse session history of curl responses" }
   )
+  vim.api.nvim_create_user_command("CurloCancel", M.cancel, { desc = "Cancel the in-flight curl request" })
   vim.api.nvim_create_user_command("CurloReset", function()
     capture.clear_runtime()
     vim.notify("[curlo] Runtime variables cleared", vim.log.levels.INFO)
