@@ -11,10 +11,11 @@ Features:
   - Syntax highlighting for `.curl` files
   - Multi-line curl commands (continuation with `\`)
   - Run curl under cursor or all commands in buffer
-  - Auto-format JSON (via jq / python3 / vim.json) and XML (via xmllint)
+  - Auto-format JSON (built-in, jq for filters) and XML (via xmllint)
   - Four display modes: vsplit, split, float, tab
   - Magic variables (`{{uuid}}`, `{{timestamp}}`, `{{date}}`, `{{randomint}}`)
   - File-local variable definitions (`@name = value`)
+  - Prompt variables (`{{?name}}`, `{{?name:default}}`)
   - `.env` file support for environment-specific secrets
   - Response capture directives (`@var <- $.json.path`)
   - Output redirection to file (`>> path/to/file`)
@@ -27,8 +28,7 @@ REQUIREMENTS                                                  *curlo-requirement
 
   - Neovim >= 0.9
   - `curl` on $PATH
-  - Optional: `jq` or `python3` for JSON formatting
-  - Optional: `jq` for filtering JSON responses (`| <filter>` directive)
+  - Optional: `jq` for filtering JSON responses (`| <filter>` directive) and non-standard JSON
   - Optional: `xmllint` for XML/HTML formatting
 
 ==============================================================================
@@ -161,7 +161,8 @@ the requests that reference them.
 ------------------------------------------------------------------------------
 Environment variables (.env)                                  *curlo-env*
 
-Place a `.env` file in the same directory as the `.curl` file: >
+Place a `.env` file in the same directory as the `.curl` file (parent
+directories are searched too; the nearest file wins): >
 
   # .env
   BASE_URL=https://api.example.com
@@ -172,6 +173,18 @@ Then reference with the same `{{NAME}}` syntax: >
 
   curl {{BASE_URL}}/users
     -H "Authorization: Bearer {{TOKEN}}"
+
+<
+------------------------------------------------------------------------------
+Prompt variables                                              *curlo-prompt-vars*
+
+`{{?name}}` asks for a value via |vim.ui.input()| each time the request runs.
+`{{?name:default}}` provides a default, used when the answer is empty. The
+last answer for a name is offered as the next default, and a prompt used
+several times in one request is asked once. Dismissing a prompt cancels the
+request (and stops `:CurloRunAll`). >
+
+  curl https://api.example.com/users/{{?id}}?env={{?env:dev}}
 
 <
 ------------------------------------------------------------------------------
@@ -217,6 +230,9 @@ Supported path examples:
   @token  <- $.access_token         top-level key
   @city   <- $.user.address.city    nested path
   @first  <- $.items[0].name        array element (0-based index)
+  @last   <- $.items[-1].id         last array element
+  @x      <- $.m[1][0]              chained indices
+  @v      <- $['a.b'].c             quoted key (may contain dots)
 
 Captured values persist for the entire Neovim session.  Running a request
 again overwrites previous captured values.  Use `:CurloReset` to clear all
@@ -321,6 +337,18 @@ All options are passed to `require("curlo").setup({...})`.
   result_win_height number   Height of the result window for "split" mode.
                              Default: 20
 
+  max_time          number   Default --max-time in seconds, unless the request
+                             sets -m / --max-time.  0 disables.
+                             Default: 30
+
+  abort_on_unresolved boolean  Do not run a request that still contains
+                             unresolved {{variables}}.
+                             Default: false
+
+  max_body_size     number   Responses larger than this many bytes are shown
+                             truncated and are not formatted.  0 disables.
+                             Default: 5242880 (5 MB)
+
   show_headers      boolean  Show full response headers in the result window
                              by default.  Can be toggled at runtime with `H`.
                              Default: false
@@ -345,7 +373,7 @@ All options are passed to `require("curlo").setup({...})`.
                              Default: " curlo "
 
   format_json       boolean  Auto-format JSON responses.
-                             Default: true  (uses jq, python3, or vim.json)
+                             Default: true  (built-in formatter; jq for filters)
 
   format_xml        boolean  Auto-format XML/HTML responses.
                              Default: true  (uses xmllint)

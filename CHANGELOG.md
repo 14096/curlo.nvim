@@ -4,6 +4,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-09
+
+### Added
+
+- Prompt variables: `{{?name}}` and `{{?name:default}}` ask for a value via `vim.ui.input` when the request runs. The last answer is offered as the next default; dismissing a prompt cancels the request.
+- `abort_on_unresolved` config option (default `false`) to skip requests that still contain unresolved `{{variables}}`.
+- `max_body_size` config option (default 5 MB). Larger responses are shown truncated and are not formatted. Set to `0` to disable.
+- Config validation for `display`, `max_time`, `max_body_size` and `abort_on_unresolved`.
+- JSON capture paths support chained indices (`$.a[1][1]`), quoted keys (`$['key.with.dot']`) and negative indices (`$.items[-1]`).
+- Variables whose values contain other `{{variables}}` are expanded recursively (with a cycle and depth guard).
+- `sample.curl` showcasing every feature against public APIs (jsonplaceholder, httpbin).
+
+### Changed
+
+- `.env` is looked up in the `.curl` file's directory and its parent directories, and is cached by modification time.
+- JSON is pretty-printed natively; `jq` is only invoked for filters or input `vim.json` cannot parse. The `python3` fallback was removed.
+- Formatted responses are cached, so toggling headers no longer reformats the body.
+
+### Fixed
+
+- `| <jq filter>` lines were parsed as curl commands by `:CurloRunAll` and hid following capture directives.
+- A default `--max-time` was injected even when the request used `-m30` or `--max-time=30`.
+- `:CurloRunAll` resolved `.env` from whichever buffer was current instead of the buffer being run.
+- Unresolved variable names are reported in a stable (sorted) order.
+
 ## [0.0.2] - 2026-10-23
 
 ### Added

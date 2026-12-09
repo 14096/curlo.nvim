@@ -15,7 +15,7 @@ A Neovim plugin for writing and executing curl requests directly from the editor
 
 - Neovim ≥ 0.9
 - `curl` on `$PATH`
-- Optional: `jq` or `python3` for JSON formatting, `xmllint` for XML formatting
+- Optional: `jq` for JSON filters (`| <filter>`) and non-standard JSON, `xmllint` for XML formatting. Plain JSON is formatted natively.
 
 ## Installation
 
@@ -53,6 +53,10 @@ require("curlo").setup({
     border = "rounded",  -- any border accepted by nvim_open_win
     title  = " curlo ",  -- set to "" or nil to disable
   },
+
+  max_time            = 30,         -- default --max-time in seconds (0 disables)
+  abort_on_unresolved = false,      -- skip requests that still contain {{unresolved}} variables
+  max_body_size       = 5242880,    -- bytes; larger responses are truncated and not formatted (0 disables)
 
   -- response formatting
   show_headers = false,  -- show full response headers by default
@@ -105,7 +109,7 @@ curl -X DELETE {{base_url}}/users/42
 
 ### Environment variables
 
-Place a `.env` file in the same directory as the `.curl` file:
+Place a `.env` file in the same directory as the `.curl` file (parent directories are searched too, nearest wins):
 
 ```sh
 # .env
@@ -118,6 +122,16 @@ Then reference with the same `{{NAME}}` syntax:
 ```
 curl {{BASE_URL}}/users
   -H "Authorization: Bearer {{TOKEN}}"
+```
+
+### Prompt variables
+
+`{{?name}}` asks for a value via `vim.ui.input` each time the request runs. Use `{{?name:default}}` to
+provide a default (used when the answer is empty). The last answer is offered as the next default, and
+the same prompt used several times in a request is asked once. Dismissing a prompt cancels the request.
+
+```curl
+curl https://api.example.com/users/{{?id}}?env={{?env:dev}}
 ```
 
 ## Captures
@@ -152,6 +166,9 @@ curl https://api.example.com/users
 | `@token <- $.access_token`      | Top-level key |
 | `@city  <- $.user.address.city` | Nested path   |
 | `@first <- $.items[0].name`     | Array element |
+| `@last  <- $.items[-1].id`      | Last element  |
+| `@v     <- $['a.b'].c`          | Quoted key    |
+| `@x     <- $.m[1][0]`           | Chained index |
 
 ### Resolution priority
 

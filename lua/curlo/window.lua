@@ -3,12 +3,17 @@ local M = {}
 local RESULT_BUF_NAME = "curlo://result"
 
 local state = {}
+local result_buf = nil
 
 ---@return number bufnr
 local function get_or_create_buf()
+  if result_buf and vim.api.nvim_buf_is_valid(result_buf) then
+    return result_buf
+  end
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_valid(buf) then
       if vim.api.nvim_buf_get_name(buf):find(RESULT_BUF_NAME, 1, true) then
+        result_buf = buf
         return buf
       end
     end
@@ -20,8 +25,12 @@ local function get_or_create_buf()
     once = true,
     callback = function()
       state[buf] = nil
+      if result_buf == buf then
+        result_buf = nil
+      end
     end,
   })
+  result_buf = buf
   return buf
 end
 
@@ -145,7 +154,20 @@ end
 local function build_from_state(bufnr)
   local s = state[bufnr]
   local formatter = require("curlo.formatter")
-  local formatted, ft = formatter.format(s.body, s.headers, s.cfg, s.jq_filter)
+  if not s.formatted then
+    local body = s.body
+    local max = s.cfg.max_body_size
+    local truncated = max and max > 0 and #body > max
+    if truncated then
+      body = body:sub(1, max)
+    end
+    local f, t = formatter.format(body, s.headers, s.cfg, s.jq_filter)
+    if truncated then
+      f = string.format("-- response truncated: showing first %d of %d bytes --\n%s", max, #s.body, f)
+    end
+    s.formatted, s.ft = f, t
+  end
+  local formatted, ft = s.formatted, s.ft
   local lines = {}
 
   local req = s.request or {}
@@ -178,8 +200,10 @@ local function build_from_state(bufnr)
     end
   end
 
+  local n = #lines
   for line in formatted:gmatch("[^\n]+") do
-    table.insert(lines, line)
+    n = n + 1
+    lines[n] = line
   end
 
   return lines, ft

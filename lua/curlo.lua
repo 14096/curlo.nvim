@@ -14,19 +14,44 @@ local M = {}
 ---@param output_file string|nil   optional file path to write the response
 ---@param jq_filter string|nil     optional jq filter to apply to the response body
 ---@param on_complete fun(ok:boolean)|nil
-local function resolve_and_run(argv, lines, captures, output_file, jq_filter, on_complete)
+---@param bufnr number  source buffer (used to locate the .env file)
+local function resolve_and_run(argv, lines, captures, output_file, jq_filter, on_complete, bufnr)
   local file_vars = variables.extract_definitions(lines)
-  local curl_path = vim.api.nvim_buf_get_name(vim.api.nvim_get_current_buf())
+  local curl_path = vim.api.nvim_buf_get_name(bufnr)
   local env_vars = variables.load_env_file(curl_path)
-  local ctx = variables.build_context(file_vars, env_vars)
+  local function go(answers)
+    local ctx = variables.build_context(file_vars, env_vars, answers)
+    local resolved, unresolved = variables.resolve_argv(argv, ctx)
 
-  local resolved, unresolved = variables.resolve_argv(argv, ctx)
+    if #unresolved > 0 then
+      if config.values.abort_on_unresolved then
+        vim.notify("[curlo] Aborted, unresolved variables: " .. table.concat(unresolved, ", "), vim.log.levels.ERROR)
+        if on_complete then
+          on_complete(false)
+        end
+        return
+      end
+      vim.notify("[curlo] Unresolved variables: " .. table.concat(unresolved, ", "), vim.log.levels.WARN)
+    end
 
-  if #unresolved > 0 then
-    vim.notify("[curlo] Unresolved variables: " .. table.concat(unresolved, ", "), vim.log.levels.WARN)
+    runner.run(resolved, config.values, captures, output_file, jq_filter, on_complete)
   end
 
-  runner.run(resolved, config.values, captures, output_file, jq_filter, on_complete)
+  local prompts = variables.find_prompts(argv)
+  if #prompts == 0 then
+    go(nil)
+    return
+  end
+  variables.ask_prompts(prompts, function(answers)
+    if not answers then
+      vim.notify("[curlo] Request cancelled (prompt dismissed)", vim.log.levels.INFO)
+      if on_complete then
+        on_complete(false)
+      end
+      return
+    end
+    go(answers)
+  end)
 end
 
 function M.run_curl_at_cursor()
@@ -41,7 +66,7 @@ function M.run_curl_at_cursor()
   end
 
   local captures = capture.find_captures_at_cursor(lines, cursor_row)
-  resolve_and_run(argv, lines, captures, output_file, jq_filter)
+  resolve_and_run(argv, lines, captures, output_file, jq_filter, nil, bufnr)
 end
 
 function M.run_all()
@@ -66,7 +91,7 @@ function M.run_all()
       else
         vim.notify("[curlo] Run all stopped: request failed", vim.log.levels.WARN)
       end
-    end)
+    end, bufnr)
   end
   next_cmd()
 end

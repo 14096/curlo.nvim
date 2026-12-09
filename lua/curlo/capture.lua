@@ -59,7 +59,7 @@ function M.find_captures_at_cursor(lines, cursor_row)
     if t == "" or t:sub(1, 1) == "#" then
       break
     end
-    if t:match("^@[%w_][%w_.%-]* *<%-") or t:sub(1, 2) == ">>" then
+    if t:match("^@[%w_][%w_.%-]* *<%-") or t:sub(1, 2) == ">>" or t:sub(1, 1) == "|" then
       break
     end
     block_start = block_start - 1
@@ -77,7 +77,7 @@ function M.find_captures_at_cursor(lines, cursor_row)
       block_end = i
     elseif trimmed == "" then
       break
-    elseif trimmed:match("^@[%w_][%w_.%-]* *<%-") or trimmed:sub(1, 2) == ">>" then
+    elseif trimmed:match("^@[%w_][%w_.%-]* *<%-") or trimmed:sub(1, 2) == ">>" or trimmed:sub(1, 1) == "|" then
       break
     else
       local sq = select(2, stripped:gsub("'", "")) % 2 == 1
@@ -107,7 +107,7 @@ function M.find_captures_at_cursor(lines, cursor_row)
       i = i + 1
     elseif trimmed:sub(1, 1) == "#" then
       i = i + 1
-    elseif trimmed:sub(1, 2) == ">>" then
+    elseif trimmed:sub(1, 2) == ">>" or trimmed:sub(1, 1) == "|" then
       blank_count = 0
       i = i + 1
     else
@@ -125,35 +125,67 @@ function M.find_captures_at_cursor(lines, cursor_row)
   return captures
 end
 
----@param tbl  table
 ---@param path string
+---@return (string|number)[]|nil
+local function parse_path(path)
+  path = path:gsub("^%$", "")
+  local segs = {}
+  local i, len = 1, #path
+  while i <= len do
+    local ch = path:sub(i, i)
+    if ch == "." then
+      local name = path:match("^[^.%[]+", i + 1)
+      if not name then
+        return nil
+      end
+      segs[#segs + 1] = name
+      i = i + 1 + #name
+    elseif ch == "[" then
+      local q, key, rest = path:match("^%[(['\"])(.-)%1%]()", i)
+      if q then
+        segs[#segs + 1] = key
+        i = rest
+      else
+        local num, nrest = path:match("^%[(%-?%d+)%]()", i)
+        if not num then
+          return nil
+        end
+        segs[#segs + 1] = tonumber(num)
+        i = nrest
+      end
+    elseif i == 1 then
+      local name = path:match("^[^.%[]+")
+      segs[#segs + 1] = name
+      i = 1 + #name
+    else
+      return nil
+    end
+  end
+  return segs
+end
+
+---@param tbl  any
+---@param path string  e.g. "$.a.b[0][1]", "$['key.with.dot']", "$.items[-1]"
 ---@return string|nil
 local function json_path(tbl, path)
-  path = path:gsub("^%$%.?", "")
-  if path == "" then
-    return type(tbl) ~= "table" and tostring(tbl) or nil
+  local segs = parse_path(path)
+  if not segs then
+    return nil
   end
-
   local current = tbl
-  for segment in path:gmatch("[^.]+") do
+  for _, seg in ipairs(segs) do
     if type(current) ~= "table" then
       return nil
     end
-    local key, idx = segment:match("^([^%[]*)%[(%d+)%]$")
-    if key ~= nil then
-      if key ~= "" then
-        current = current[key]
-        if type(current) ~= "table" then
-          return nil
-        end
-      end
-      current = current[tonumber(idx) + 1]
+    if type(seg) == "number" then
+      local n = seg < 0 and #current + seg + 1 or seg + 1
+      current = current[n]
     else
-      current = current[segment]
+      current = current[seg]
     end
   end
 
-  if current == nil then
+  if current == nil or current == vim.NIL then
     return nil
   end
   if type(current) == "table" then
@@ -170,9 +202,9 @@ function M.apply_captures(captures, body)
     return
   end
 
+  local ok, decoded = pcall(vim.json.decode, body)
   for _, cap in ipairs(captures) do
-    local ok, decoded = pcall(vim.json.decode, body)
-    local value = (ok and decoded) and json_path(decoded, cap.path) or nil
+    local value = (ok and decoded ~= nil) and json_path(decoded, cap.path) or nil
 
     if value ~= nil then
       M.set_runtime(cap.var, value)
@@ -182,5 +214,7 @@ function M.apply_captures(captures, body)
     end
   end
 end
+
+M._json_path = json_path
 
 return M

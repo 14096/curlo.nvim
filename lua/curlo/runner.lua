@@ -144,6 +144,18 @@ local function inject_header_capture(argv)
   return result, tmp
 end
 
+---@param argv string[]
+---@return boolean
+local function has_max_time(argv)
+  for i = 2, #argv do
+    local a = argv[i]
+    if a == "-m" or a == "--max-time" or a:match("^%-%-max%-time=") or a:match("^%-m%d") then
+      return true
+    end
+  end
+  return false
+end
+
 ---@param argv     string[]
 ---@param cfg      CurloConfig
 ---@param captures CurloCapture[]|nil  optional capture directives to apply after response
@@ -155,12 +167,7 @@ function M.run(argv, cfg, captures, output_file, jq_filter, on_complete)
   local cmd_str = argv_to_str(argv)
   local url, method = extract_request_info(argv)
   local modified_argv, header_tmp = inject_header_capture(argv)
-  if
-    cfg.max_time
-    and cfg.max_time > 0
-    and not vim.tbl_contains(argv, "-m")
-    and not vim.tbl_contains(argv, "--max-time")
-  then
+  if cfg.max_time and cfg.max_time > 0 and not has_max_time(argv) then
     table.insert(modified_argv, 2, "--max-time")
     table.insert(modified_argv, 3, tostring(cfg.max_time))
   end
@@ -235,6 +242,7 @@ function M.cancel()
 end
 
 M._argv_to_str = argv_to_str
+M._has_max_time = has_max_time
 M._extract_request_info = extract_request_info
 
 return M

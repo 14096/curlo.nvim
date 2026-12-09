@@ -7,44 +7,47 @@ local function tokenize(s)
   local i = 1
   local len = #s
   while i <= len do
-    while i <= len and s:sub(i, i):match("%s") do
-      i = i + 1
-    end
+    i = s:find("%S", i) or len + 1
     if i > len then
       break
     end
 
     local ch = s:sub(i, i)
-    local token = ""
+    local parts = {}
 
     if ch == '"' then
       i = i + 1
-      while i <= len and s:sub(i, i) ~= '"' do
-        if s:sub(i, i) == "\\" and i + 1 <= len then
-          i = i + 1
-          token = token .. s:sub(i, i)
-        else
-          token = token .. s:sub(i, i)
+      while i <= len do
+        local j = s:find('["\\]', i)
+        if not j then
+          parts[#parts + 1] = s:sub(i)
+          i = len + 1
+          break
         end
-        i = i + 1
+        parts[#parts + 1] = s:sub(i, j - 1)
+        if s:sub(j, j) == '"' then
+          i = j
+          break
+        end
+        if j + 1 <= len then
+          parts[#parts + 1] = s:sub(j + 1, j + 1)
+        end
+        i = j + 2
       end
       i = i + 1
     elseif ch == "'" then
-      i = i + 1
-      while i <= len and s:sub(i, i) ~= "'" do
-        token = token .. s:sub(i, i)
-        i = i + 1
-      end
-      i = i + 1
+      local j = s:find("'", i + 1, true) or len + 1
+      parts[1] = s:sub(i + 1, j - 1)
+      i = j + 1
     else
-      while i <= len and not s:sub(i, i):match("%s") do
-        token = token .. s:sub(i, i)
-        i = i + 1
-      end
+      local j = s:find("%s", i) or len + 1
+      parts[1] = s:sub(i, j - 1)
+      i = j
     end
 
+    local token = table.concat(parts)
     if token ~= "" then
-      table.insert(tokens, token)
+      tokens[#tokens + 1] = token
     end
   end
   return tokens
@@ -109,7 +112,7 @@ local function join_continuations(lines)
     local is_indented = stripped ~= trimmed and trimmed ~= ""
     local is_blank = trimmed == ""
     local is_comment = trimmed:sub(1, 1) == "#"
-    local is_redirect = trimmed:sub(1, 2) == ">>"
+    local is_redirect = trimmed:sub(1, 2) == ">>" or trimmed:sub(1, 1) == "|"
     local is_capture = trimmed:match("^@[%w_][%w_.%-]* *<%-") ~= nil or trimmed:match("^@[%w_][%w_.%-]* *=") ~= nil
 
     if open_quote ~= nil then
@@ -168,7 +171,7 @@ end
 ---@return string[]?
 local function parse_curl_line(line)
   line = (line:gsub("^%s+", ""):gsub("%s+$", ""))
-  if line == "" or line:sub(1, 1) == "#" or line:sub(1, 2) == ">>" then
+  if line == "" or line:sub(1, 1) == "#" or line:sub(1, 2) == ">>" or line:sub(1, 1) == "|" then
     return nil
   end
   local tokens = tokenize(line)
@@ -245,7 +248,7 @@ function M.extract_all(lines)
     local is_indented = stripped ~= trimmed and trimmed ~= ""
     local is_blank = trimmed == ""
     local is_comment = trimmed:sub(1, 1) == "#"
-    local is_redirect = trimmed:sub(1, 2) == ">>"
+    local is_redirect = trimmed:sub(1, 2) == ">>" or trimmed:sub(1, 1) == "|"
     local is_capture = trimmed:match("^@[%w_][%w_.%-]* *<%-") ~= nil or trimmed:match("^@[%w_][%w_.%-]* *=") ~= nil
     if open_quote ~= nil then
       local cont, q_after = is_continuation_line(stripped, open_quote)
@@ -332,7 +335,7 @@ function M.find_at_cursor(lines, cursor_row)
     local is_indented = stripped ~= trimmed and trimmed ~= ""
     local is_blank = trimmed == ""
     local is_comment = trimmed:sub(1, 1) == "#"
-    local is_redirect = trimmed:sub(1, 2) == ">>"
+    local is_redirect = trimmed:sub(1, 2) == ">>" or trimmed:sub(1, 1) == "|"
     local is_capture = trimmed:match("^@[%w_][%w_.%-]* *<%-") ~= nil or trimmed:match("^@[%w_][%w_.%-]* *=") ~= nil
 
     if open_quote ~= nil then

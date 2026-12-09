@@ -1,0 +1,210 @@
+# curlo.nvim sample file
+#
+# Open this file in Neovim and put the cursor on any request.
+#   <leader>cc   run the request under the cursor   (:CurloRun)
+#   :CurloRunAll run every request, top to bottom   (:CurloRunAll)
+#   :CurloHistory / :CurloCancel / :CurloReset
+#
+# In the result window:  q close   H toggle headers   [ ]  history   ?  help
+#
+# Public APIs used: jsonplaceholder.typicode.com, httpbin.org
+
+# ──────────────────────────────────────────────────────────────
+# 1. Basics
+# ──────────────────────────────────────────────────────────────
+
+# Simplest request. The leading `curl` is optional.
+curl https://jsonplaceholder.typicode.com/todos/1
+
+# Same thing without the `curl` keyword
+https://jsonplaceholder.typicode.com/users/1
+
+# Query string and custom header
+curl "https://jsonplaceholder.typicode.com/comments?postId=1"
+  -H "Accept: application/json"
+
+# Multi-line command using backslash continuations
+curl -X GET \
+  -H "Accept: application/json" \
+  "https://jsonplaceholder.typicode.com/posts?userId=1"
+
+# HEAD request (the method is inferred from -I and shown in the result)
+curl -I https://jsonplaceholder.typicode.com/posts/1
+
+# ──────────────────────────────────────────────────────────────
+# 2. Methods and bodies
+# ──────────────────────────────────────────────────────────────
+
+# POST with a JSON body (the method is inferred from -d)
+curl https://jsonplaceholder.typicode.com/posts
+  -H "Content-Type: application/json"
+  -d '{
+    "title": "hello from curlo",
+    "body": "multi-line quoted bodies are supported",
+    "userId": 1
+  }'
+
+curl -X PUT https://jsonplaceholder.typicode.com/posts/1
+  -H "Content-Type: application/json"
+  -d '{"id": 1, "title": "updated", "body": "new body", "userId": 1}'
+
+curl -X PATCH https://jsonplaceholder.typicode.com/posts/1
+  -H "Content-Type: application/json"
+  -d '{"title": "patched"}'
+
+curl -X DELETE https://jsonplaceholder.typicode.com/posts/1
+
+# Form-encoded body
+curl https://httpbin.org/post
+  --data-urlencode "name=curlo nvim"
+  --data-urlencode "lang=lua"
+
+# Basic auth and inspecting what the server received
+curl -u user:passwd https://httpbin.org/basic-auth/user/passwd
+
+# ──────────────────────────────────────────────────────────────
+# 3. Variables
+# ──────────────────────────────────────────────────────────────
+
+# File-local definitions. They may reference other variables.
+@host = https://jsonplaceholder.typicode.com
+@echo = https://httpbin.org
+@user_id = 3
+@users_url = {{host}}/users
+
+curl {{users_url}}/{{user_id}}
+
+# Magic variables: {{uuid}}, {{timestamp}}, {{date}}, {{randomint}}
+# (new values on each run)
+curl {{echo}}/anything
+  -H "X-Request-Id: {{uuid}}"
+  -H "X-Timestamp: {{timestamp}}"
+  -H "X-Date: {{date}}"
+  -H "X-Random: {{randomint}}"
+
+# Prompt variables: asked via vim.ui.input on each run.
+# `{{?name:default}}` has a default; the last answer is offered next time.
+curl {{host}}/posts/{{?post_id:1}}/comments
+
+curl "{{host}}/posts?userId={{?user:1}}&_limit={{?limit:3}}"
+
+# Environment variables: create a `.env` file next to this one (or in a
+# parent directory) with, for example:
+#   API_TOKEN=secret-from-dotenv
+# then uncomment the request below. Process environment variables
+# (e.g. {{HOME}}, {{USER}}) are also available.
+# curl {{echo}}/bearer
+#   -H "Authorization: Bearer {{API_TOKEN}}"
+
+curl {{echo}}/headers
+  -H "X-User: {{USER}}"
+
+# Unresolved variables are reported as a warning (or abort the request when
+# `abort_on_unresolved = true`).
+curl {{echo}}/get?missing={{this_is_not_defined}}
+
+# ──────────────────────────────────────────────────────────────
+# 4. Captures: chain requests with `@var <- $.json.path`
+# ──────────────────────────────────────────────────────────────
+
+# Run each step in order, or use :CurloRunAll.
+
+# Step 1: create a post and capture fields from the response
+curl -X POST {{host}}/posts
+  -H "Content-Type: application/json"
+  -d '{"title": "captured", "body": "chain me", "userId": 7}'
+
+@new_post_id <- $.id
+@new_post_title <- $.title
+
+# Step 2: use the captured values
+curl {{host}}/posts/{{new_post_id}}
+  -H "X-Original-Title: {{new_post_title}}"
+
+# Path syntax: nested keys, array indices, negative indices, quoted keys
+curl {{host}}/users/1
+
+@city <- $.address.city
+@lat <- $.address.geo.lat
+@company <- $.company.name
+
+curl {{host}}/posts?userId=2
+
+@first_post_id <- $[0].id
+@last_post_id <- $[-1].id
+@first_title <- $[0].title
+
+# Using the captured values (run the request above first)
+curl {{host}}/posts/{{first_post_id}}/comments
+  -H "X-City: {{city}}"
+  -H "X-Last: {{last_post_id}}"
+
+# Keys with dots or spaces: use bracket notation
+curl {{echo}}/anything
+  -H "Content-Type: application/json"
+  -d '{"a.b": {"c d": 42}}'
+
+@weird <- $.json['a.b']['c d']
+
+# ──────────────────────────────────────────────────────────────
+# 5. jq filtering: a `| <filter>` line after the request (needs `jq`)
+# ──────────────────────────────────────────────────────────────
+
+curl {{host}}/users
+| [.[] | {id, name, email}]
+
+curl {{host}}/todos?_limit=20
+| map(select(.completed)) | length
+
+curl {{host}}/posts/1/comments
+| .[].email
+
+# ──────────────────────────────────────────────────────────────
+# 6. Output redirection: `>> path` writes the (formatted) body to a file
+# ──────────────────────────────────────────────────────────────
+
+curl {{host}}/users/1
+>> /tmp/curlo-user.json
+
+# Combine with a jq filter and a capture
+curl {{host}}/posts?_limit=5
+| map({id, title})
+>> /tmp/curlo-posts.json
+
+@some_id <- $[2].id
+
+# ──────────────────────────────────────────────────────────────
+# 7. Response formats and options
+# ──────────────────────────────────────────────────────────────
+
+# XML response (formatted with xmllint when available)
+curl {{echo}}/xml
+
+# HTML response
+curl {{echo}}/html
+
+# Plain text
+curl {{echo}}/robots.txt
+
+# Redirects are followed with -L
+curl -L {{echo}}/redirect/2
+
+# Custom status codes: check the status line (press H for all headers)
+curl {{echo}}/status/404
+
+# Request with its own timeout (the default `max_time` is not injected)
+curl -m 5 {{echo}}/delay/1
+
+# ──────────────────────────────────────────────────────────────
+# 8. Cancelling and errors
+# ──────────────────────────────────────────────────────────────
+
+# Slow request: run it, then :CurloCancel (or run another request)
+curl {{echo}}/delay/10
+
+# Hits the default `max_time` when it is lower than 12s,
+# e.g. setup({ max_time = 5 }); a curl error is shown with exit code 28
+curl {{echo}}/delay/12
+
+# Connection error: shows the curl exit code and stderr
+curl http://localhost:1/unreachable
