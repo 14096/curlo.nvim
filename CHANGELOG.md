@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 ### Added
 
+- `:CurloImport [postman|openapi] {file}` converts a Postman collection (v2.x) or an OpenAPI 3.x / Swagger 2.0 spec (JSON, or YAML via `yq`) into a new `.curl` buffer. The format is auto-detected when omitted. Folders/tags become sections, Postman variables become `@name = value`, Postman `:id` path variables are substituted, and OpenAPI path/required parameters become prompt variables with example defaults.
+- `:CurloExport [shell|postman] [path]` exports the buffer. `postman` writes a Postman v2.1 collection (comment banners become folders, the comment above a request becomes its name, `@name = value` and `{{?prompts}}` become collection variables, `{{uuid}}`/`{{timestamp}}`/`{{randomint}}` map to Postman dynamic variables, captures become a test script; `| jq` filters and `>>` redirects are dropped with a warning). `shell` (the default) exports to an executable bash script (variables, magic values, prompts via `read`, captures and `| jq` filters via `jq`, `>>` via `tee`).
 - Prompt variables: `{{?name}}` and `{{?name:default}}` ask for a value via `vim.ui.input` when the request runs. The last answer is offered as the next default; dismissing a prompt cancels the request.
 - `abort_on_unresolved` config option (default `false`) to skip requests that still contain unresolved `{{variables}}`.
 - `max_body_size` config option (default 5 MB). Larger responses are shown truncated and are not formatted. Set to `0` to disable.
@@ -24,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 ### Fixed
 
+- Newlines and blank lines inside quoted multi-line values (e.g. JSON bodies) are preserved instead of being collapsed into spaces, and a `\` after a closing quote no longer leaks into the arguments.
 - `| <jq filter>` lines were parsed as curl commands by `:CurloRunAll` and hid following capture directives.
 - A default `--max-time` was injected even when the request used `-m30` or `--max-time=30`.
 - `:CurloRunAll` resolved `.env` from whichever buffer was current instead of the buffer being run.

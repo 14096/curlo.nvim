@@ -21,15 +21,18 @@ Features:
   - Output redirection to file (`>> path/to/file`)
   - jq filtering of JSON responses (`| <jq filter>`)
   - Session history with navigation between responses
+  - Import from Postman collections and OpenAPI / Swagger specs
+  - Export to a bash script or a Postman collection
   - Fully configurable keymap and window behaviour
 
 ==============================================================================
 REQUIREMENTS                                                  *curlo-requirements*
 
-  - Neovim >= 0.9
+  - Neovim >= 0.10
   - `curl` on $PATH
   - Optional: `jq` for filtering JSON responses (`| <filter>` directive) and non-standard JSON
   - Optional: `xmllint` for XML/HTML formatting
+  - Optional: `yq` (or python3 with PyYAML) to import YAML OpenAPI specs
 
 ==============================================================================
 SETUP                                                         *curlo-setup*
@@ -53,6 +56,9 @@ Add to your Neovim config (lazy.nvim example): >lua
           border = "rounded",         -- see :h nvim_open_win border
           title  = " curlo ",         -- nil to disable
         },
+        max_time            = 30,       -- default --max-time in seconds (0 disables)
+        abort_on_unresolved = false,    -- skip requests with unresolved {{variables}}
+        max_body_size       = 5242880,  -- bytes; larger responses are truncated (0 disables)
         show_headers = false,          -- show full response headers by default
         format_json  = true,
         format_xml   = true,
@@ -84,6 +90,10 @@ USAGE                                                         *curlo-usage*
 4. The result opens in the configured display mode with the formatted response.
 5. Press `q` in the result window to close it.
 
+Quoted values may span several lines (including blank lines); their newlines
+are sent to curl unchanged.  The repository ships a `sample.curl` that
+exercises every feature against public APIs.
+
 ==============================================================================
 COMMANDS                                                      *curlo-commands*
 
@@ -91,6 +101,58 @@ COMMANDS                                                      *curlo-commands*
 :CurloRunAll     Run all curl commands in the current buffer.
 :CurloHistory    Browse the session history of curl responses via vim.ui.select.
 :CurloReset      Clear all captured runtime variables (see |curlo-captures|).
+:CurloCancel     Cancel the in-flight request.
+:CurloImport [postman|openapi] {file}
+                 Convert a Postman collection or an OpenAPI/Swagger spec into
+                 a new `curl` buffer (see |curlo-import|).
+:CurloExport [shell|postman] [path]
+                 Export the buffer's requests to a bash script (default) or
+                 a Postman collection (see |curlo-export|).
+
+==============================================================================
+IMPORT AND EXPORT                                             *curlo-import*
+
+`:CurloImport` accepts Postman collections (v2.x) and OpenAPI 3.x / Swagger
+2.0 documents; the format is detected automatically when omitted.  YAML needs
+`yq` (or python3 with PyYAML).  The result opens in a new buffer; save it with
+`:w name.curl`.
+
+  Postman   folders -> sections, collection variables -> `@name = value`,
+            raw / urlencoded / form-data / file / GraphQL bodies, bearer /
+            basic / API-key auth; `:id` path variables are substituted.
+  OpenAPI   tags -> sections, server URL -> `@baseUrl`, path and required
+            query/header params -> prompt variables with example defaults,
+            bodies generated from examples or schemas, first security scheme
+            -> `{{token}}` / `{{apiKey}}` / `{{username}}` variables.
+
+Exporting to `postman` and importing the result back with `:CurloImport`
+gives an equivalent `.curl` file (jq filters and redirects are not kept).
+
+                                                              *curlo-export*
+`:CurloExport [shell|postman] [path]` exports the buffer.  Without a format
+the shell exporter is used.  The default path is the buffer name with `.sh`
+or `.postman_collection.json`.
+
+  shell     Executable bash script.  Variables become shell variables,
+            magic variables use `uuidgen` / `date` / `$RANDOM`, prompts use
+            `read`, captures and `| jq` filters use `jq`, `>> file` uses
+            `tee`.  A `.env` next to the script is sourced.  The script runs
+            from its own directory (relative paths resolve against it),
+            prompts are asked once per run, and `jq` is required when the
+            file uses captures or filters.
+
+  postman   Postman collection v2.1.
+            - Comment banners (`# ────`, `# Title`, `# ────`) become folders.
+            - The comment above a request becomes its name.
+            - `@name = value` and `{{?name:default}}` become collection
+              variables; `{{uuid}}`, `{{timestamp}}`, `{{randomint}}` map to
+              `{{$guid}}`, `{{$timestamp}}`, `{{$randomInt}}`.
+            - Headers, raw / urlencoded / form-data / file bodies, `-u`
+              basic auth and `Authorization: Bearer` headers (as bearer
+              auth) are converted.
+            - Captures become a test script setting collection variables.
+            - `| jq` filters and `>>` redirects are dropped (a warning
+              lists them).
 
 ==============================================================================
 RESULT WINDOW KEYMAPS                                         *curlo-keymaps*
@@ -100,7 +162,8 @@ The following keymaps are available inside the result window:
   q   Close the result window.
   H   Toggle display of full response headers.
   [   Navigate to the previous response in history.
-  ]   Navigate to the next response in history.
+  ]   Navigate to the next response in history (the last 100 responses of
+      the session are kept).
   ?   Show / close the keymap help float.
 
 ==============================================================================
@@ -156,7 +219,8 @@ Define variables anywhere in your `.curl` file: >
 
 <
 Variable names are case-insensitive.  Definitions can appear before or after
-the requests that reference them.
+the requests that reference them; if a name is defined twice the last
+definition wins.  Values may reference other variables (`{{other}}`).
 
 ------------------------------------------------------------------------------
 Environment variables (.env)                                  *curlo-env*
@@ -192,11 +256,12 @@ Resolution priority                                           *curlo-var-priorit
 
 Variables are resolved in this order (highest to lowest):
 
-  1. Magic variables             ({{uuid}}, {{timestamp}}, {{date}}, {{randomint}})
-  2. Captured runtime variables  (set by `@var <- $.path` directives)
-  3. File-local `@name = value` definitions
-  4. `.env` file entries
-  5. Process environment (`$PROCESS_ENV`)
+  1. Prompt answers             ({{?name}}, asked when the request runs)
+  2. Magic variables             ({{uuid}}, {{timestamp}}, {{date}}, {{randomint}})
+  3. Captured runtime variables  (set by `@var <- $.path` directives)
+  4. File-local `@name = value` definitions
+  5. `.env` file entries         (exact name first, then case-insensitive)
+  6. Process environment (`$PROCESS_ENV`)
 
 ==============================================================================
 CAPTURES                                                      *curlo-captures*
@@ -284,8 +349,8 @@ comment is allowed between the request block and the filter directive, and
 it may appear in any order relative to a `>>` redirect or `@var <- $.path`
 capture directives.
 
-Requires `jq` to be installed and on `$PATH`.  If `jq` is unavailable, the
-unfiltered (but still pretty-printed, where possible) body is shown instead.
+Requires `jq` to be installed and on `$PATH`.  If `jq` is unavailable, or the
+filter fails, a message is shown and the unfiltered body is displayed as is.
 
 Example — filter an array: >
 
@@ -315,7 +380,8 @@ The `|` line is highlighted in `.curl` files (operator + filter expression).
 ==============================================================================
 CONFIGURATION                                                 *curlo-config*
 
-All options are passed to `require("curlo").setup({...})`.
+All options are passed to `require("curlo").setup({...})`.  Invalid values
+(e.g. an unknown `display`) raise an error.
 
   keymap            string   Keymap triggered in curl buffers.
                              Default: "<leader>cc"
@@ -368,7 +434,7 @@ All options are passed to `require("curlo").setup({...})`.
                               or a custom table).
                              Default: "rounded"
 
-    float.title     string   Title displayed in the border (requires Nvim 0.9+).
+    float.title     string   Title displayed in the border.
                              Set to "" or nil to disable.
                              Default: " curlo "
 

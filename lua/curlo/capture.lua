@@ -36,8 +36,6 @@ end
 ---@param line string
 ---@return CurloCapture|nil
 local function parse_capture_line(line)
-  -- @var_name <- $.path
-  -- Name chars: word chars, underscore, dot, hyphen (%-  = escaped hyphen in pattern)
   local name, path = line:match("^%s*@([%w_][%w_.%-]*) *<%- *(.+)$")
   if not name then
     return nil
@@ -216,5 +214,6 @@ function M.apply_captures(captures, body)
 end
 
 M._json_path = json_path
+M._parse_path = parse_path
 
 return M

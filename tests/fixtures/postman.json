@@ -1,0 +1,17 @@
+{
+  "info": { "name": "Demo", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" },
+  "variable": [{ "key": "baseUrl", "value": "https://api.example.com" }],
+  "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}" }] },
+  "item": [
+    { "name": "Users", "item": [
+      { "name": "List", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/users?limit=5" } } },
+      { "name": "Create", "request": {
+          "method": "POST",
+          "header": [{ "key": "X-Id", "value": "it's" }, { "key": "Off", "value": "x", "disabled": true }],
+          "url": "{{baseUrl}}/users",
+          "body": { "mode": "raw", "raw": "{\n  \"a\": 1\n}", "options": { "raw": { "language": "json" } } } } }
+    ] },
+    { "name": "Form", "request": { "method": "PUT", "url": "{{baseUrl}}/f",
+        "body": { "mode": "urlencoded", "urlencoded": [{ "key": "k", "value": "v w" }] } } }
+  ]
+}

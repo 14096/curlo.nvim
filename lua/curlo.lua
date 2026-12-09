@@ -139,6 +139,37 @@ function M.open_history()
   end)
 end
 
+---@param path string
+---@param format "postman"|"openapi"|nil  autodetected when nil
+function M.import(path, format)
+  local importer = require("curlo.import")
+  local lines, err, count = importer.import_file(path, format)
+  if not lines then
+    vim.notify("[curlo] Import failed: " .. err, vim.log.levels.ERROR)
+    return
+  end
+  vim.cmd("new")
+  local buf = vim.api.nvim_get_current_buf()
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].filetype = "curl"
+  vim.notify(string.format("[curlo] Imported %d request(s); save the buffer with :w <name>.curl", count))
+end
+
+---@param path string|nil
+---@param format "shell"|"postman"|nil  defaults to "shell"
+function M.export(path, format)
+  local written, err, count, warnings = require("curlo.export").export_buffer(vim.api.nvim_get_current_buf(), path, format)
+  if not written then
+    vim.notify("[curlo] Export failed: " .. err, vim.log.levels.ERROR)
+    return
+  end
+  local msg = string.format("[curlo] Exported %d request(s) to %s", count, written)
+  if warnings and #warnings > 0 then
+    msg = msg .. "\n  - " .. table.concat(warnings, "\n  - ")
+  end
+  vim.notify(msg, #(warnings or {}) > 0 and vim.log.levels.WARN or vim.log.levels.INFO)
+end
+
 ---@param user_config CurloConfig?
 function M.setup(user_config)
   config.setup(user_config)
@@ -163,6 +194,43 @@ function M.setup(user_config)
     { desc = "Browse session history of curl responses" }
   )
   vim.api.nvim_create_user_command("CurloCancel", M.cancel, { desc = "Cancel the in-flight curl request" })
+  vim.api.nvim_create_user_command("CurloImport", function(opts)
+    local args = opts.fargs
+    local format
+    if args[1] == "postman" or args[1] == "openapi" then
+      format = table.remove(args, 1)
+    end
+    if #args == 0 then
+      vim.notify("[curlo] Usage: :CurloImport [postman|openapi] {file}", vim.log.levels.WARN)
+      return
+    end
+    M.import(table.concat(args, " "), format)
+  end, {
+    nargs = "+",
+    complete = "file",
+    desc = "Import a Postman collection or OpenAPI spec into a new .curl buffer",
+  })
+  vim.api.nvim_create_user_command("CurloExport", function(opts)
+    local args = opts.fargs
+    local format
+    if args[1] == "shell" or args[1] == "postman" then
+      format = table.remove(args, 1)
+    end
+    M.export(#args > 0 and table.concat(args, " ") or nil, format)
+  end, {
+    nargs = "*",
+    complete = function(arglead, cmdline)
+      if #vim.split(cmdline, "%s+", { trimempty = true }) <= 2 and not cmdline:match("%s%S+%s") then
+        local matches = vim.tbl_filter(function(f)
+          return f:find("^" .. vim.pesc(arglead))
+        end, require("curlo.export").formats)
+        vim.list_extend(matches, vim.fn.getcompletion(arglead, "file"))
+        return matches
+      end
+      return vim.fn.getcompletion(arglead, "file")
+    end,
+    desc = "Export the buffer's curl commands as a shell script or Postman collection",
+  })
   vim.api.nvim_create_user_command("CurloReset", function()
     capture.clear_runtime()
     vim.notify("[curlo] Runtime variables cleared", vim.log.levels.INFO)

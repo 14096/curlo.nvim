@@ -116,8 +116,8 @@ local function join_continuations(lines)
     local is_capture = trimmed:match("^@[%w_][%w_.%-]* *<%-") ~= nil or trimmed:match("^@[%w_][%w_.%-]* *=") ~= nil
 
     if open_quote ~= nil then
-      current = current .. " " .. stripped
       local cont, q_after = is_continuation_line(stripped, open_quote)
+      current = current .. "\n" .. (cont and stripped:sub(1, -2) or stripped)
       if cont then
         open_quote = nil
       else
@@ -184,11 +184,6 @@ local function parse_curl_line(line)
   return tokens
 end
 
---- Scan `lines` starting from `start_idx` (1-based) and return the path
---- specified by a `>> path` redirect directive, and/or a jq filter specified
---- by a `| <filter>` directive that follows the command block.
---- Capture directives (`@var <- $.path`) and comments are skipped; at most one
---- blank line is tolerated between any two elements of the trailing block.
 ---@param lines string[]
 ---@param start_idx number  first line index to search from (1-based)
 ---@return string|nil output_file

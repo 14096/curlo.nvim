@@ -106,7 +106,6 @@ local function extract_request_info(argv)
     elseif ARG_FLAGS[a] then
       i = i + 1
     elseif a:match("^%-%a+$") and #a > 2 then
-      -- combined short flags, e.g. -sSd or -sI; only the last one can take a value
       if a:find("I", 2, true) then
         implied = "HEAD"
       end
@@ -134,7 +133,7 @@ end
 ---@return string   header_tmp_path
 local function inject_header_capture(argv)
   local tmp = vim.fn.tempname()
-  local result = { argv[1] } -- "curl"
+  local result = { argv[1] }
   table.insert(result, "-D")
   table.insert(result, tmp)
   table.insert(result, "-sS")

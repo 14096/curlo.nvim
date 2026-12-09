@@ -1,0 +1,12 @@
+[book]
+title = "curlo.nvim"
+description = "Write and run curl requests directly from Neovim"
+language = "en"
+src = "book/src"
+
+[build]
+build-dir = "book/build"
+
+[output.html]
+git-repository-url = "https://github.com/14096/curlo.nvim"
+edit-url-template = "https://github.com/14096/curlo.nvim/edit/main/{path}"

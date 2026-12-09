@@ -66,7 +66,7 @@ local function load_dotenv(path)
     return vars
   end
   for line in f:lines() do
-    line = line:match("^%s*(.-)%s*$") -- trim
+    line = line:match("^%s*(.-)%s*$")
     if line ~= "" and line:sub(1, 1) ~= "#" then
       local key, val = line:match("^([%w_][%w_%.]*)%s*=%s*(.*)$")
       if key then
@@ -193,7 +193,6 @@ function M.find_prompts(argv)
   return prompts
 end
 
----Ask for each prompt in turn via vim.ui.input.
 ---@param prompts CurloPrompt[]
 ---@param on_done fun(answers:table<string,string>|nil)  nil when the user cancelled
 function M.ask_prompts(prompts, on_done)

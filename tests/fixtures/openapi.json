@@ -1,0 +1,20 @@
+{
+  "openapi": "3.0.0",
+  "info": { "title": "Pets" },
+  "servers": [{ "url": "https://{env}.example.com/v1/", "variables": { "env": { "default": "api" } } }],
+  "security": [{ "bearer": [] }],
+  "components": {
+    "securitySchemes": { "bearer": { "type": "http", "scheme": "bearer" } },
+    "schemas": { "Pet": { "type": "object", "properties": { "name": { "type": "string" }, "tags": { "type": "array", "items": { "type": "string" } }, "id": { "type": "integer", "readOnly": true } } } }
+  },
+  "paths": {
+    "/pets": {
+      "get": { "tags": ["pets"], "summary": "List", "parameters": [{ "name": "limit", "in": "query", "required": true, "schema": { "type": "integer", "default": 10 } }, { "name": "q", "in": "query", "schema": { "type": "string" } }] },
+      "post": { "tags": ["pets"], "requestBody": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Pet" } } } } }
+    },
+    "/pets/{petId}": {
+      "parameters": [{ "name": "petId", "in": "path", "required": true, "schema": { "type": "string" } }],
+      "delete": { "tags": ["pets"] }
+    }
+  }
+}

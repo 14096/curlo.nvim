@@ -158,12 +158,12 @@ local function build_from_state(bufnr)
     local body = s.body
     local max = s.cfg.max_body_size
     local truncated = max and max > 0 and #body > max
+    local f, t
     if truncated then
-      body = body:sub(1, max)
-    end
-    local f, t = formatter.format(body, s.headers, s.cfg, s.jq_filter)
-    if truncated then
-      f = string.format("-- response truncated: showing first %d of %d bytes --\n%s", max, #s.body, f)
+      f = string.format("-- response truncated: showing first %d of %d bytes --\n%s", max, #body, body:sub(1, max))
+      t = "text"
+    else
+      f, t = formatter.format(body, s.headers, s.cfg, s.jq_filter)
     end
     s.formatted, s.ft = f, t
   end
